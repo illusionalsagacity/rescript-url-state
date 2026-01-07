@@ -7,7 +7,9 @@
     "clean": "rescript clean",
     "dev": "rescript -w",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "example": "vite --config examples/vite.config.mjs",
+    "example:build": "vite build --config examples/vite.config.mjs"
   },
   "peerDependencies": {
     "react": ">=18.0.0",

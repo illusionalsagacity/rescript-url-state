@@ -8,6 +8,10 @@
     {
       "dir": "__tests__",
       "type": "dev"
+    },
+    {
+      "dir": "examples",
+      "type": "dev"
     }
   ],
   "package-specs": [

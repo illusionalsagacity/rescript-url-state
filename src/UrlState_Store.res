@@ -37,18 +37,10 @@ let getAllSnapshot = (): dict<array<string>> => {
   }
 }
 
-// Wrapper for popstate subscription - stores unsubscribe functions
-let unsubscribeRef: ref<option<unit => unit>> = ref(None)
-
+// Subscribe function for useSyncExternalStore
+// The binding expects (callback, unit) => unit signature
 let subscribe = (callback: unit => unit, _: unit): unit => {
-  // Clean up any previous subscription
-  switch unsubscribeRef.contents {
-  | Some(unsubscribe) => unsubscribe()
-  | None => ()
-  }
-  // Subscribe and store unsubscribe
-  let unsubscribe = UrlState_History.subscribe(callback)
-  unsubscribeRef := Some(unsubscribe)
+  UrlState_History.subscribe(callback)->ignore
 }
 
 // Hook to subscribe to URL search params changes
@@ -64,3 +56,10 @@ let useAllSearchParams = (): dict<array<string>> => {
 // Server snapshot for SSR (returns empty dict)
 let getServerSnapshot = (): dict<string> => Dict.make()
 let getServerAllSnapshot = (): dict<array<string>> => Dict.make()
+
+// Reset cache for testing - allows proper test isolation
+let resetCacheForTesting = () => {
+  cachedSearch := ""
+  cachedParams := None
+  cachedAllParams := None
+}

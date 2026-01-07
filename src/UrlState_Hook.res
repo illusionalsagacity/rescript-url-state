@@ -65,9 +65,12 @@ let useField = (
       switch defaultValue {
       | Some(default) =>
         let serialized = parser.serialize(default)
-        let allParams = UrlState_History.getAllParamsDict()
-        let newParams = allParams->Dict.toArray->Array.concat([(key, [serialized])])
-        UrlState_History.setSearchParams(~mode=Replace, newParams)
+        // Don't push empty values (e.g. None for optional fields)
+        if serialized != "" {
+          let allParams = UrlState_History.getAllParamsDict()
+          let newParams = allParams->Dict.toArray->Array.concat([(key, [serialized])])
+          UrlState_History.setSearchParams(~mode=Replace, newParams)
+        }
       | None => ()
       }
     }

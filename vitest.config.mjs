@@ -5,6 +5,7 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     include: [path.resolve("__tests__", "*_test.res.js")],
+    environment: "jsdom",
     server: {
       deps: {
         fallbackCJS: true,

@@ -1,5 +1,8 @@
 open Vitest
 
+// Type for json parser tests
+type person = {name: string, age: int}
+
 describe("Parsers", () => {
   describe("string", () => {
     test(
@@ -160,6 +163,205 @@ describe("Parsers", () => {
         let parser = UrlState_Parsers.arrayWithSeparator(UrlState_Parsers.string, ~separator=";")
         t->expect(parser.parse("a;b;c"))->Expect.toEqual(Some(["a", "b", "c"]))
         t->expect(parser.serialize(["a", "b", "c"]))->Expect.toBe("a;b;c")
+      },
+    )
+  })
+
+  describe("date", () => {
+    test(
+      "parses valid ISO date string",
+      t => {
+        let result = UrlState_Parsers.date.parse("2024-01-15T10:30:00.000Z")
+        switch result {
+        | Some(d) =>
+          t->expect(d->Date.getUTCFullYear)->Expect.toBe(2024)
+          t->expect(d->Date.getUTCMonth)->Expect.toBe(0) // January is 0
+          t->expect(d->Date.getUTCDate)->Expect.toBe(15)
+        | None => t->expect(true)->Expect.toBe(false)
+        }
+      },
+    )
+
+    test(
+      "returns None for invalid date string",
+      t => {
+        t->expect(UrlState_Parsers.date.parse("not-a-date"))->Expect.toBe(None)
+        t->expect(UrlState_Parsers.date.parse(""))->Expect.toBe(None)
+        t->expect(UrlState_Parsers.date.parse("invalid"))->Expect.toBe(None)
+      },
+    )
+
+    test(
+      "serializes to ISO string",
+      t => {
+        let d = Date.fromString("2024-01-15T10:30:00.000Z")
+        let serialized = UrlState_Parsers.date.serialize(d)
+        t->expect(serialized)->Expect.toBe("2024-01-15T10:30:00.000Z")
+      },
+    )
+
+    test(
+      "equality compares by timestamp",
+      t => {
+        let d1 = Date.fromString("2024-01-15T10:30:00.000Z")
+        let d2 = Date.fromString("2024-01-15T10:30:00.000Z")
+        let d3 = Date.fromString("2024-01-16T10:30:00.000Z")
+
+        t->expect(UrlState_Parsers.date.eq(d1, d2))->Expect.toBe(true)
+        t->expect(UrlState_Parsers.date.eq(d1, d3))->Expect.toBe(false)
+      },
+    )
+
+    test(
+      "roundtrip parse -> serialize -> parse",
+      t => {
+        let original = "2024-06-20T15:45:30.123Z"
+        switch UrlState_Parsers.date.parse(original) {
+        | Some(d) =>
+          let serialized = UrlState_Parsers.date.serialize(d)
+          switch UrlState_Parsers.date.parse(serialized) {
+          | Some(d2) => t->expect(d->Date.getTime)->Expect.toBe(d2->Date.getTime)
+          | None => t->expect(true)->Expect.toBe(false)
+          }
+        | None => t->expect(true)->Expect.toBe(false)
+        }
+      },
+    )
+  })
+
+  describe("isoDate", () => {
+    test(
+      "parses YYYY-MM-DD format",
+      t => {
+        let result = UrlState_Parsers.isoDate.parse("2024-01-15")
+        switch result {
+        | Some(d) =>
+          t->expect(d->Date.getUTCFullYear)->Expect.toBe(2024)
+          t->expect(d->Date.getUTCMonth)->Expect.toBe(0)
+          t->expect(d->Date.getUTCDate)->Expect.toBe(15)
+        | None => t->expect(true)->Expect.toBe(false)
+        }
+      },
+    )
+
+    test(
+      "returns None for invalid date format",
+      t => {
+        t->expect(UrlState_Parsers.isoDate.parse("not-a-date"))->Expect.toBe(None)
+        t->expect(UrlState_Parsers.isoDate.parse(""))->Expect.toBe(None)
+      },
+    )
+
+    test(
+      "serializes to YYYY-MM-DD format",
+      t => {
+        let d = Date.fromString("2024-01-15T00:00:00.000Z")
+        t->expect(UrlState_Parsers.isoDate.serialize(d))->Expect.toBe("2024-01-15")
+      },
+    )
+
+    test(
+      "strips time component on serialize",
+      t => {
+        let d = Date.fromString("2024-01-15T23:59:59.999Z")
+        t->expect(UrlState_Parsers.isoDate.serialize(d))->Expect.toBe("2024-01-15")
+      },
+    )
+
+    test(
+      "roundtrip preserves date",
+      t => {
+        let original = "2024-06-20"
+        switch UrlState_Parsers.isoDate.parse(original) {
+        | Some(d) =>
+          let serialized = UrlState_Parsers.isoDate.serialize(d)
+          t->expect(serialized)->Expect.toBe(original)
+        | None => t->expect(true)->Expect.toBe(false)
+        }
+      },
+    )
+  })
+
+  describe("json", () => {
+    let personDecoder = (json: JSON.t): option<person> => {
+      switch json {
+      | JSON.Object(dict) =>
+        switch (dict->Dict.get("name"), dict->Dict.get("age")) {
+        | (Some(JSON.String(name)), Some(JSON.Number(age))) =>
+          Some({name, age: Float.toInt(age)})
+        | _ => None
+        }
+      | _ => None
+      }
+    }
+
+    let personEncoder = (p: person): JSON.t => {
+      JSON.Object(
+        Dict.fromArray([
+          ("name", JSON.String(p.name)),
+          ("age", JSON.Number(Int.toFloat(p.age))),
+        ]),
+      )
+    }
+
+    test(
+      "parses valid JSON",
+      t => {
+        let parser = UrlState_Parsers.json(personDecoder, personEncoder)
+        let result = parser.parse(`{"name":"Alice","age":30}`)
+        t->expect(result)->Expect.toEqual(Some({name: "Alice", age: 30}))
+      },
+    )
+
+    test(
+      "returns None for invalid JSON syntax",
+      t => {
+        let parser = UrlState_Parsers.json(personDecoder, personEncoder)
+        t->expect(parser.parse("not json"))->Expect.toBe(None)
+        t->expect(parser.parse("{invalid}"))->Expect.toBe(None)
+      },
+    )
+
+    test(
+      "returns None when decoder fails",
+      t => {
+        let parser = UrlState_Parsers.json(personDecoder, personEncoder)
+        t->expect(parser.parse(`{"name":"Alice"}`))->Expect.toBe(None) // Missing age
+        t->expect(parser.parse(`{"age":30}`))->Expect.toBe(None) // Missing name
+        t->expect(parser.parse(`[]`))->Expect.toBe(None) // Wrong type
+      },
+    )
+
+    test(
+      "serializes to JSON string",
+      t => {
+        let parser = UrlState_Parsers.json(personDecoder, personEncoder)
+        let serialized = parser.serialize({name: "Bob", age: 25})
+        t->expect(serialized)->Expect.toBe(`{"name":"Bob","age":25}`)
+      },
+    )
+
+    test(
+      "equality compares by JSON representation",
+      t => {
+        let parser = UrlState_Parsers.json(personDecoder, personEncoder)
+        let p1 = {name: "Alice", age: 30}
+        let p2 = {name: "Alice", age: 30}
+        let p3 = {name: "Bob", age: 30}
+
+        t->expect(parser.eq(p1, p2))->Expect.toBe(true)
+        t->expect(parser.eq(p1, p3))->Expect.toBe(false)
+      },
+    )
+
+    test(
+      "roundtrip preserves data",
+      t => {
+        let parser = UrlState_Parsers.json(personDecoder, personEncoder)
+        let original = {name: "Charlie", age: 42}
+        let serialized = parser.serialize(original)
+        let reparsed = parser.parse(serialized)
+        t->expect(reparsed)->Expect.toEqual(Some(original))
       },
     )
   })

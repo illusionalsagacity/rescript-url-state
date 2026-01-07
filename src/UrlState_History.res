@@ -1,5 +1,12 @@
 type updateMode = Push | Replace
 
+// Track all subscribed callbacks for manual notification
+let subscribers: ref<array<unit => unit>> = ref([])
+
+let notifySubscribers = () => {
+  subscribers.contents->Array.forEach(callback => callback())
+}
+
 let locationSearch = () => WebAPI.Global.location.search
 let locationPathname = () => WebAPI.Global.location.pathname
 
@@ -32,12 +39,24 @@ let setSearchParams = (~mode: updateMode, params: array<(string, array<string>)>
   | Replace =>
     WebAPI.Global.history->WebAPI.History.replaceState(~data=JSON.Encode.null, ~unused="", ~url)
   }
+
+  // Notify subscribers since pushState/replaceState don't trigger popstate
+  notifySubscribers()
 }
 
 let subscribe = (callback: unit => unit): (unit => unit) => {
+  // Add to subscribers for manual notifications
+  subscribers := subscribers.contents->Array.concat([callback])
+
+  // Also listen to popstate for browser back/forward
   let listener = _ => callback()
   WebAPI.Global.addEventListener(Custom("popstate"), listener)
-  () => WebAPI.Global.removeEventListener(Custom("popstate"), listener)
+
+  // Return unsubscribe that removes from both
+  () => {
+    subscribers := subscribers.contents->Array.filter(cb => cb !== callback)
+    WebAPI.Global.removeEventListener(Custom("popstate"), listener)
+  }
 }
 
 // Helper to get all params as a dict (for single values - first value wins)
