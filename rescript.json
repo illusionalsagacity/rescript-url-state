@@ -1,0 +1,25 @@
+{
+  "name": "rescript-url-state",
+  "sources": [
+    {
+      "dir": "src",
+      "subdirs": true
+    },
+    {
+      "dir": "__tests__",
+      "type": "dev"
+    }
+  ],
+  "package-specs": [
+    {
+      "module": "esmodule",
+      "in-source": true
+    }
+  ],
+  "suffix": ".res.js",
+  "dependencies": ["@rescript/react", "@rescript/webapi", "rescript-use-sync-external-store"],
+  "dev-dependencies": ["rescript-vitest"],
+  "jsx": {
+    "version": 4
+  }
+}
